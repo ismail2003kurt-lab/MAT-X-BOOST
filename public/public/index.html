@@ -1,0 +1,162 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090b18">
+<title>MATIX BOOST</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090b18;color:white;font-family:Arial,sans-serif}
+main{max-width:480px;margin:35px auto;padding:20px}
+.card{background:#15172b;border:1px solid #30304b;border-radius:20px;padding:24px;margin-bottom:16px}
+.logo{text-align:center;font-size:32px;font-weight:900;color:#a78bfa;margin:20px}
+h2{text-align:center}
+p{color:#aeb1c9;text-align:center;font-size:14px}
+input{width:100%;padding:15px;margin:8px 0 15px;border-radius:10px;border:1px solid #393956;background:#0d1020;color:white;font-size:16px}
+label{font-size:13px;color:#c6c7dc}
+button{width:100%;padding:15px;border:0;border-radius:11px;background:linear-gradient(100deg,#8055ed,#d946ef);color:white;font-weight:bold;font-size:16px;margin-top:8px}
+button.secondary{background:#30334e}
+.hidden{display:none}
+.message{color:#fda4af;text-align:center;margin-top:12px}
+.item{padding:14px;background:#0d1020;border-radius:12px;margin-top:10px}
+a{color:#c4a5ff}
+</style>
+</head>
+<body>
+<main>
+<div class="logo">MATIX BOOST</div>
+
+<section id="auth" class="card">
+<h2 id="authTitle">Giriş Yap</h2>
+<label>Kullanıcı adı</label>
+<input id="username" placeholder="Kullanıcı adın" autocomplete="username">
+<label>Şifre</label>
+<input id="password" type="password" placeholder="Şifren" autocomplete="current-password">
+<button onclick="submitAuth()">Giriş Yap</button>
+<button class="secondary" onclick="toggleMode()">Üye Ol</button>
+<div class="message" id="authMessage"></div>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2>Hoş geldin 👋</h2>
+<p id="welcome"></p>
+<button class="secondary" onclick="logout()">Çıkış Yap</button>
+</div>
+
+<div class="card">
+<h2>Instagram Tanıtımı</h2>
+<p>Kullanıcı adını girerek ücretsiz profil tanıtım talebi oluştur.</p>
+<label>Instagram kullanıcı adı</label>
+<input id="instagram" placeholder="@kullaniciadi">
+<button onclick="createRequest()">Talep Oluştur</button>
+<div id="requestMessage" class="message"></div>
+</div>
+
+<div id="admin" class="card hidden">
+<h2>Yönetici Paneli</h2>
+<button onclick="loadRequests()">Talepleri Görüntüle</button>
+<div id="requests"></div>
+</div>
+</section>
+</main>
+
+<script>
+let mode="login";
+let user=null;
+
+async function api(url,method="GET",body=null){
+ const r=await fetch(url,{
+  method,
+  credentials:"same-origin",
+  headers:body?{"Content-Type":"application/json"}:{},
+  body:body?JSON.stringify(body):undefined
+ });
+ const data=await r.json();
+ if(!r.ok)throw new Error(data.error||"İşlem başarısız.");
+ return data;
+}
+
+function toggleMode(){
+ mode=mode==="login"?"register":"login";
+ document.getElementById("authTitle").textContent=
+ mode==="login"?"Giriş Yap":"Üye Ol";
+ document.querySelector("#auth button").textContent=
+ mode==="login"?"Giriş Yap":"Kayıt Ol";
+}
+
+async function submitAuth(){
+ const username=document.getElementById("username").value.trim();
+ const password=document.getElementById("password").value;
+ const msg=document.getElementById("authMessage");
+ try{
+  const data=await api("/api/"+mode,"POST",{username,password});
+  showDashboard(data.user);
+ }catch(e){msg.textContent=e.message;}
+}
+
+function showDashboard(u){
+ user=u;
+ document.getElementById("auth").classList.add("hidden");
+ document.getElementById("dashboard").classList.remove("hidden");
+ document.getElementById("welcome").textContent="@"+u.username;
+ if(u.username===window.MATIX_ADMIN_USERNAME){
+  document.getElementById("admin").classList.remove("hidden");
+ }
+}
+
+async function createRequest(){
+ const username=document.getElementById("instagram").value.trim();
+ const msg=document.getElementById("requestMessage");
+ try{
+  const data=await api("/api/promotion","POST",{username});
+  msg.textContent="Talebin kaydedildi. Talep numarası: "+data.request.id;
+ }catch(e){msg.textContent=e.message;}
+}
+
+async function loadRequests(){
+ const box=document.getElementById("requests");
+ try{
+  const data=await api("/api/admin/requests");
+  box.innerHTML="";
+  data.requests.forEach(r=>{
+   const item=document.createElement("div");
+   item.className="item";
+   const link=document.createElement("a");
+   link.href=r.profile_url;
+   link.target="_blank";
+   link.rel="noopener noreferrer";
+   link.textContent="@"+r.instagram_username;
+   item.append(link,document.createTextNode(" — "+r.status+" "));
+   const select=document.createElement("select");
+   ["pending","approved","rejected","completed"].forEach(s=>{
+    const option=document.createElement("option");
+    option.value=s;option.textContent=s;select.append(option);
+   });
+   select.value=r.status;
+   select.onchange=async()=>{
+    try{await api("/api/admin/requests/"+r.id,"PATCH",{status:select.value});}
+    catch(e){alert(e.message);}
+   };
+   item.append(select);
+   box.append(item);
+  });
+ }catch(e){box.textContent=e.message;}
+}
+
+async function logout(){
+ await api("/api/logout","POST");
+ location.reload();
+}
+
+(async()=>{
+ try{
+  const data=await api("/api/me");
+  showDashboard(data.user);
+ }catch{}
+})();
+</script>
+</body>
+</html>
